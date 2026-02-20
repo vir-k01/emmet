@@ -741,11 +741,19 @@ class RelaxTrajectory(AtomRelaxTrajectory):
             kwargs["time_step"] = vasprun.parameters.get("POTIM")
 
         istep_attr = "md_data" if vasprun.incar.get("ML_LMLFF") else "ionic_steps"
+        steps = getattr(vasprun, istep_attr, [])
+        use_md_energy_subdict = istep_attr == "md_data"
+        # For ML-LMLFF, pymatgen stores energies in step["energy"] = {"e_0_energy": ..., "e_fr_energy": ..., ...}, not top-level
+        energy_subdict_keys = ("e_0_energy", "e_fr_energy", "e_wo_entrp")
+
+        def _get(ionic_step: dict, k: str):
+            if use_md_energy_subdict and k in energy_subdict_keys:
+                return (ionic_step.get("energy") or {}).get(k)
+            return ionic_step.get(k)
+
         return cls._from_dict(
             {
-                remap.get(k, k): [
-                    ionic_step.get(k) for ionic_step in getattr(vasprun, istep_attr, [])
-                ]
+                remap.get(k, k): [_get(ionic_step, k) for ionic_step in steps]
                 for k in ionic_step_data
             },
             **kwargs,
